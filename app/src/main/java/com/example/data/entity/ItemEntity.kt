@@ -21,5 +21,6 @@ data class ItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val categoryId: Long,
-    val lastKnownPrice: Double
+    val lastKnownPrice: Double,
+    val unit: String = "ပိဿာ"
 )

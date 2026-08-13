@@ -26,20 +26,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -72,8 +79,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.TripItemWithDetails
 import com.example.ui.components.CategoryIconHelper
@@ -82,6 +92,9 @@ import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 import com.example.ui.viewmodel.ActiveShoppingViewModel
+import com.example.util.AppLanguage
+import com.example.util.LanguageState
+import com.example.util.ProductUnit
 import com.example.util.currentStrings
 import com.example.util.formatMMK
 
@@ -98,9 +111,11 @@ fun ActiveShoppingScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val enteredPrice by viewModel.enteredPrice.collectAsStateWithLifecycle()
     val enteredQuantity by viewModel.enteredQuantity.collectAsStateWithLifecycle()
+    val selectedUnit by viewModel.selectedUnit.collectAsStateWithLifecycle()
 
     val strings = currentStrings
     val focusManager = LocalFocusManager.current
+    var showCartModal by remember { mutableStateOf(false) }
     var showCompleteDialog by remember { mutableStateOf(false) }
     var itemToDelete by remember { mutableStateOf<TripItemWithDetails?>(null) }
 
@@ -110,7 +125,7 @@ fun ActiveShoppingScreen(
         label = "animatedProgress"
     )
 
-    // Dynamic Header Status Colors (Green -> Orange -> Red as budget decreases)
+    // Dynamic Header Status Colors
     val statusColor by animateColorAsState(
         targetValue = when {
             uiState.isOverBudget || uiState.budgetProgress >= 0.90f -> StatusError
@@ -148,62 +163,117 @@ fun ActiveShoppingScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = strings.activeTripTopBar,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = statusColor.copy(alpha = 0.2f)
-                        ) {
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
                             Text(
-                                text = if (uiState.isOverBudget) strings.overBudget else if (uiState.isNearLimit) strings.nearLimit else strings.inBudget,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = statusColor,
+                                text = strings.activeTripTopBar,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Surface(
+                                shape = CircleShape,
+                                color = statusColor.copy(alpha = 0.2f)
+                            ) {
+                                Text(
+                                    text = if (uiState.isOverBudget) strings.overBudget else if (uiState.isNearLimit) strings.nearLimit else strings.inBudget,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    HeaderControlButtons(modifier = Modifier.padding(end = 4.dp))
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        // Cart Icon at top right corner with count badge
+                        IconButton(
+                            onClick = { showCartModal = true },
+                            modifier = Modifier.testTag("cart_icon_btn")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.tripItems.isNotEmpty()) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ) {
+                                            Text(
+                                                text = "${uiState.tripItems.size}",
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = "Cart Modal",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        HeaderControlButtons(modifier = Modifier.padding(end = 4.dp))
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                AnimatedVisibility(visible = uiState.isActionLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        bottomBar = {
+            Surface(
+                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
                     Button(
                         onClick = { showCompleteDialog = true },
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier
-                            .padding(end = 8.dp)
-                            .testTag("finish_session_btn")
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("finish_trip_full_btn")
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.finishBtn, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.finishTripFullBtn,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
+                }
+            }
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp)
         ) {
-            // 1. STICKY REAL-TIME BUDGET HEADER
+            // 1. REAL-TIME BUDGET HEADER
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -212,41 +282,49 @@ fun ActiveShoppingScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.remainingBudget,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = formatMMK(uiState.remainingBudget),
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 24.sp
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = statusColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("remaining_budget_text")
                             )
                         }
 
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(
+                            modifier = Modifier.weight(1.3f),
+                            horizontalAlignment = Alignment.End
+                        ) {
                             Text(
                                 text = strings.spentOverBudget,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${formatMMK(uiState.currentSpent)} / ${formatMMK(uiState.totalBudget)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("spent_and_total_budget_text")
                             )
                         }
@@ -280,13 +358,13 @@ fun ActiveShoppingScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Progress Bar (Green -> Orange -> Red)
+                    // Progress Bar
                     LinearProgressIndicator(
                         progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
                             .testTag("budget_progress_bar"),
                         color = statusColor,
                         trackColor = statusColor.copy(alpha = 0.2f)
@@ -332,48 +410,59 @@ fun ActiveShoppingScreen(
                 }
             }
 
-            // 2. INPUT FORM / AUTO-SUGGEST SEARCH
+            // 2. FULL-WIDTH RESPONSIVE FORM INPUT CARD
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
                         text = strings.addPurchasedItem,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    // 1. Item Name Input (FULL WIDTH)
+                    Column {
+                        Text(
+                            text = strings.itemNameLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { viewModel.onSearchQueryChange(it) },
+                            placeholder = { Text(strings.searchPlaceholder) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("item_name_input")
+                        )
+                    }
 
-                    // Item Name Input with Auto-Suggest
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.onSearchQueryChange(it) },
-                        placeholder = { Text(strings.searchPlaceholder) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("item_search_input")
-                    )
-
-                    // Auto-suggestions Chips/Dropdown
+                    // Auto-suggestions Chips
                     AnimatedVisibility(
                         visible = autoSuggestions.isNotEmpty(),
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
                         Column {
-                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = strings.autoSuggestLabel,
                                 style = MaterialTheme.typography.labelSmall,
@@ -407,7 +496,7 @@ fun ActiveShoppingScreen(
                                             if (suggestion.lastKnownPrice > 0) {
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
-                                                    text = "(${formatMMK(suggestion.lastKnownPrice)})",
+                                                    text = "(${formatMMK(suggestion.lastKnownPrice)} / ${ProductUnit.getDisplayName(suggestion.unit)})",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -419,49 +508,107 @@ fun ActiveShoppingScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    // 2. Category Selector Chips (FULL WIDTH ROW)
+                    Column {
+                        Text(
+                            text = strings.categoryLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(uiState.categories) { category ->
+                                val isSelected = selectedCategory?.id == category.id
+                                val spec = CategoryIconHelper.getSpec(category.iconName)
+                                val localizedCatName = CategoryIconHelper.getDisplayName(category.name)
 
-                    // Category Selection Chips
-                    Text(
-                        text = "${strings.categoryLabel}:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        items(uiState.categories) { category ->
-                            val isSelected = selectedCategory?.id == category.id
-                            val spec = CategoryIconHelper.getSpec(category.iconName)
-                            val localizedCatName = CategoryIconHelper.getDisplayName(category.name)
-
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { viewModel.onCategorySelect(category) },
-                                label = { Text("${spec.emoji} $localizedCatName") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = spec.color.copy(alpha = 0.2f),
-                                    selectedLabelColor = spec.color
-                                ),
-                                modifier = Modifier.testTag("category_chip_${category.name}")
-                            )
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { viewModel.onCategorySelect(category) },
+                                    label = { Text("${spec.emoji} $localizedCatName") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = spec.color.copy(alpha = 0.25f),
+                                        selectedLabelColor = spec.color
+                                    ),
+                                    modifier = Modifier.testTag("category_chip_${category.name}")
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Price & Quantity Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    // 3. Price Input (FULL WIDTH)
+                    Column {
+                        Text(
+                            text = strings.priceLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = enteredPrice,
                             onValueChange = { viewModel.onPriceChange(it) },
-                            label = { Text(strings.priceLabel) },
+                            placeholder = { Text("e.g. 3500") },
                             leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next
+                            ),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("item_price_input")
+                        )
+                    }
+
+                    // 4. Product Unit Selector Chips (FULL WIDTH ROW)
+                    Column {
+                        Text(
+                            text = strings.unitLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(ProductUnit.ALL_UNITS) { unit ->
+                                val isSelected = (ProductUnit.isNoUnit(selectedUnit) && unit == ProductUnit.NONE) ||
+                                        selectedUnit.equals(unit.myanmarLabel, ignoreCase = true) ||
+                                        selectedUnit.equals(unit.englishLabel, ignoreCase = true) ||
+                                        selectedUnit.equals(unit.code, ignoreCase = true)
+                                val unitName = if (unit == ProductUnit.NONE) {
+                                    if (LanguageState.currentLanguage == AppLanguage.BURMESE) "မလိုပါ (အလွတ်)" else "None"
+                                } else {
+                                    ProductUnit.getDisplayName(unit.myanmarLabel)
+                                }
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { viewModel.onUnitChange(unit.code) },
+                                    label = { Text(text = unitName, maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.testTag("unit_chip_${unit.code}")
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Quantity / Weight Input (FULL WIDTH - OPTIONAL)
+                    Column {
+                        Text(
+                            text = strings.optionalQtyLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = enteredQuantity,
+                            onValueChange = { viewModel.onQuantityChange(it) },
+                            placeholder = { Text("1 (Default optional)") },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Decimal,
                                 imeAction = ImeAction.Done
@@ -472,137 +619,343 @@ fun ActiveShoppingScreen(
                             }),
                             singleLine = true,
                             modifier = Modifier
-                                .weight(1.2f)
-                                .testTag("item_price_input")
-                        )
-
-                        OutlinedTextField(
-                            value = enteredQuantity,
-                            onValueChange = { viewModel.onQuantityChange(it) },
-                            label = { Text(strings.qtyLabel) },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number
-                            ),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(0.8f)
+                                .fillMaxWidth()
                                 .testTag("item_qty_input")
                         )
+                    }
 
-                        Button(
-                            onClick = {
-                                viewModel.addItem()
-                                focusManager.clearFocus()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(54.dp)
-                                .testTag("add_item_to_trip_btn"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Item")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.addBtn)
-                        }
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // 6. FULL WIDTH ADD TO CART BUTTON
+                    Button(
+                        onClick = {
+                            viewModel.addItem()
+                            focusManager.clearFocus()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("add_item_to_cart_btn"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.addToCartBtn,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // 3. QUICK CART FLOATING CARD SUMMARY
+            if (uiState.tripItems.isNotEmpty()) {
+                Card(
+                    onClick = { showCartModal = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("quick_cart_summary_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "${uiState.tripItems.size}",
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = strings.viewCartTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "${strings.spent}: ${formatMMK(uiState.currentSpent)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
 
-            // 3. PURCHASED ITEMS LIST GROUPED BY CATEGORY
-            LazyColumn(
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = "View Cart 🛒",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. FULL-SCREEN CART MODAL POPUP BOX
+    // ==========================================
+    if (showCartModal) {
+        Dialog(
+            onDismissRequest = { showCartModal = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = false
+            )
+        ) {
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                    .fillMaxSize()
+                    .testTag("cart_modal_popup"),
+                color = MaterialTheme.colorScheme.background
             ) {
-                if (uiState.itemsByCategory.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp),
-                            colors = CardDefaults.cardColors(
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Column {
+                                    Text(
+                                        text = strings.viewCartTitle,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleLarge
+                                    )
+                                    Text(
+                                        text = "${uiState.tripItems.size} ${strings.cartItemsCount}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = { showCartModal = false }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close Cart")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = MaterialTheme.colorScheme.surface
                             )
+                        )
+                    },
+                    bottomBar = {
+                        Surface(
+                            shadowElevation = 8.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .padding(16.dp)
                             ) {
-                                Text(
-                                    text = strings.emptyListTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = strings.emptyListSub,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
+                                Button(
+                                    onClick = {
+                                        showCartModal = false
+                                        showCompleteDialog = true
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp)
+                                        .testTag("cart_modal_finish_btn")
+                                ) {
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.finishTripFullBtn,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
                             }
                         }
                     }
-                } else {
-                    uiState.itemsByCategory.forEach { (category, items) ->
-                        val spec = CategoryIconHelper.getSpec(category.iconName)
-                        val localizedCatName = CategoryIconHelper.getDisplayName(category.name)
-                        val categoryTotal = items.sumOf { it.totalPrice }
-
-                        item(key = "cat_header_${category.id}") {
+                ) { cartPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(cartPadding)
+                    ) {
+                        // Budget Summary Banner inside Cart
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = spec.color.copy(alpha = 0.2f),
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = spec.icon,
-                                                contentDescription = null,
-                                                tint = spec.color,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${spec.emoji} $localizedCatName",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        text = strings.remainingBudget,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = formatMMK(uiState.remainingBudget),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Text(
-                                    text = "${strings.subtotal}: ${formatMMK(categoryTotal)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1.3f),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(
+                                        text = strings.spentOverBudget,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${formatMMK(uiState.currentSpent)} / ${formatMMK(uiState.totalBudget)}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
 
-                        items(items, key = { it.tripItem.id }) { itemWithDetails ->
-                            TripItemRow(
-                                itemWithDetails = itemWithDetails,
-                                onDelete = { itemToDelete = itemWithDetails }
-                            )
+                        // Cart Purchased Items List
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                            if (uiState.itemsByCategory.isEmpty()) {
+                                item {
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 32.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(32.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = strings.emptyListTitle,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = strings.emptyListSub,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                uiState.itemsByCategory.forEach { (category, items) ->
+                                    val spec = CategoryIconHelper.getSpec(category.iconName)
+                                    val localizedCatName = CategoryIconHelper.getDisplayName(category.name)
+                                    val categoryTotal = items.sumOf { it.totalPrice }
+
+                                    item(key = "cart_cat_header_${category.id}") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = spec.color.copy(alpha = 0.2f),
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = spec.icon,
+                                                            contentDescription = null,
+                                                            tint = spec.color,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "${spec.emoji} $localizedCatName",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+
+                                            Text(
+                                                text = "${strings.subtotal}: ${formatMMK(categoryTotal)}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+
+                                    items(items, key = { "cart_item_${it.tripItem.id}" }) { itemWithDetails ->
+                                        TripItemRow(
+                                            itemWithDetails = itemWithDetails,
+                                            onDelete = { itemToDelete = itemWithDetails }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -646,7 +999,10 @@ fun TripItemRow(
     onDelete: () -> Unit
 ) {
     val spec = CategoryIconHelper.getSpec(itemWithDetails.category.iconName)
-    val strings = currentStrings
+    val formattedQtyWithUnit = ProductUnit.formatQuantityWithUnit(
+        quantity = itemWithDetails.tripItem.quantity,
+        unitStr = itemWithDetails.tripItem.unit
+    )
 
     Card(
         modifier = Modifier
@@ -687,8 +1043,17 @@ fun TripItemRow(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold
                     )
+                    val isNoUnit = ProductUnit.isNoUnit(itemWithDetails.tripItem.unit)
+                    val unitDisplayName = ProductUnit.getDisplayName(itemWithDetails.tripItem.unit)
+                    val detailsText = if (isNoUnit) {
+                        val qty = itemWithDetails.tripItem.quantity
+                        if (qty > 1.0) "x${if (qty % 1.0 == 0.0) qty.toInt() else qty} • ${formatMMK(itemWithDetails.tripItem.actualPricePaid)}"
+                        else formatMMK(itemWithDetails.tripItem.actualPricePaid)
+                    } else {
+                        "$formattedQtyWithUnit • ${formatMMK(itemWithDetails.tripItem.actualPricePaid)} / $unitDisplayName"
+                    }
                     Text(
-                        text = "${strings.qtyLabel}: ${itemWithDetails.tripItem.quantity.toInt()} • ${formatMMK(itemWithDetails.tripItem.actualPricePaid)} ${strings.each}",
+                        text = detailsText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -719,4 +1084,3 @@ fun TripItemRow(
         }
     }
 }
-

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +76,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class HistoryFilter {
+    ALL, WEEKLY, MONTHLY
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
@@ -88,6 +94,21 @@ fun DashboardScreen(
 
     var showActiveTripDialog by remember { mutableStateOf(false) }
     var tripToDelete by remember { mutableStateOf<ShoppingTripEntity?>(null) }
+    var selectedHistoryFilter by remember { mutableStateOf(HistoryFilter.ALL) }
+
+    val filteredTrips = remember(state.trips, selectedHistoryFilter) {
+        val now = System.currentTimeMillis()
+        val oneWeekMillis = 7 * 24 * 60 * 60 * 1000L
+        val oneMonthMillis = 30 * 24 * 60 * 60 * 1000L
+
+        state.trips.filter { trip ->
+            when (selectedHistoryFilter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.WEEKLY -> (now - trip.date) <= oneWeekMillis
+                HistoryFilter.MONTHLY -> (now - trip.date) <= oneMonthMillis
+            }
+        }
+    }
 
     val handleNewTripClick = {
         if (state.activeTrip != null) {
@@ -171,18 +192,24 @@ fun DashboardScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(
                                 text = strings.appTitle,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             Text(
                                 text = strings.appSubTitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -396,29 +423,59 @@ fun DashboardScreen(
                 }
             }
 
-            // 3. Section Header
+            // 3. Section Header & Filter Chips
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.recentTrips,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.recentTrips,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            )
                         )
-                    )
-                    Text(
-                        text = "${state.trips.size} ${strings.totalTrips}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        Text(
+                            text = "${filteredTrips.size} ${strings.totalTrips}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(HistoryFilter.values()) { filter ->
+                            val label = when (filter) {
+                                HistoryFilter.ALL -> strings.filterAll
+                                HistoryFilter.WEEKLY -> strings.filterWeekly
+                                HistoryFilter.MONTHLY -> strings.filterMonthly
+                            }
+                            FilterChip(
+                                selected = selectedHistoryFilter == filter,
+                                onClick = { selectedHistoryFilter = filter },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontWeight = if (selectedHistoryFilter == filter) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                modifier = Modifier.testTag("history_filter_${filter.name.lowercase()}")
+                            )
+                        }
+                    }
                 }
             }
 
             // 4. List of Trips or Empty State
-            if (state.trips.isEmpty()) {
+            if (filteredTrips.isEmpty()) {
                 item {
                     Card(
                         modifier = Modifier
@@ -458,7 +515,7 @@ fun DashboardScreen(
                     }
                 }
             } else {
-                items(state.trips, key = { it.id }) { trip ->
+                items(filteredTrips, key = { it.id }) { trip ->
                     TripHistoryCard(
                         trip = trip,
                         dateFormat = dateFormat,

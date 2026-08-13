@@ -8,7 +8,9 @@ import com.example.data.entity.ItemEntity
 import com.example.data.entity.ShoppingTripEntity
 import com.example.data.model.TripItemWithDetails
 import com.example.data.repository.MarketRepository
+import com.example.ui.components.CategoryIconHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +32,8 @@ data class ActiveShoppingUiState(
     val budgetProgress: Float = 0f,
     val isNearLimit: Boolean = false,
     val isOverBudget: Boolean = false,
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val isActionLoading: Boolean = false
 )
 
 class ActiveShoppingViewModel(
@@ -51,8 +54,14 @@ class ActiveShoppingViewModel(
     private val _enteredQuantity = MutableStateFlow("1")
     val enteredQuantity: StateFlow<String> = _enteredQuantity.asStateFlow()
 
+    private val _selectedUnit = MutableStateFlow("none")
+    val selectedUnit: StateFlow<String> = _selectedUnit.asStateFlow()
+
     private val _selectedSuggestion = MutableStateFlow<ItemEntity?>(null)
     val selectedSuggestion: StateFlow<ItemEntity?> = _selectedSuggestion.asStateFlow()
+
+    private val _isActionLoading = MutableStateFlow(false)
+    val isActionLoading: StateFlow<Boolean> = _isActionLoading.asStateFlow()
 
     // Auto suggestions matching query
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,8 +86,9 @@ class ActiveShoppingViewModel(
     val uiState: StateFlow<ActiveShoppingUiState> = combine(
         repository.getTripById(tripId),
         repository.getTripItems(tripId),
-        repository.allCategories
-    ) { trip, items, cats ->
+        repository.allCategories,
+        _isActionLoading
+    ) { trip, items, cats, actionLoading ->
         if (trip == null) {
             ActiveShoppingUiState(isLoading = false)
         } else {
@@ -108,7 +118,8 @@ class ActiveShoppingViewModel(
                 budgetProgress = progress,
                 isNearLimit = isNear,
                 isOverBudget = isOver,
-                isLoading = false
+                isLoading = false,
+                isActionLoading = actionLoading
             )
         }
     }.stateIn(
@@ -126,6 +137,7 @@ class ActiveShoppingViewModel(
         _selectedSuggestion.value = item
         _searchQuery.value = item.name
         _enteredPrice.value = if (item.lastKnownPrice > 0) item.lastKnownPrice.toString() else ""
+        _selectedUnit.value = item.unit.ifEmpty { "ပိဿာ" }
         
         // Auto select category matching suggestion
         val currentCats = categories.value
@@ -147,21 +159,30 @@ class ActiveShoppingViewModel(
         _enteredQuantity.value = qty
     }
 
+    fun onUnitChange(unit: String) {
+        _selectedUnit.value = unit
+    }
+
     fun addItem() {
-        val name = _searchQuery.value.trim()
+        val rawName = _searchQuery.value.trim()
         val cat = _selectedCategory.value ?: categories.value.firstOrNull() ?: return
+        val localizedCatName = CategoryIconHelper.getDisplayName(cat.name)
+        val name = if (rawName.isNotEmpty()) rawName else localizedCatName
         val price = _enteredPrice.value.toDoubleOrNull() ?: 0.0
         val qty = _enteredQuantity.value.toDoubleOrNull() ?: 1.0
+        val unit = _selectedUnit.value
 
-        if (name.isEmpty() || price <= 0) return
+        if (price <= 0) return
 
         viewModelScope.launch {
+            _isActionLoading.value = true
             repository.addItemToTrip(
                 tripId = tripId,
                 itemName = name,
                 categoryId = cat.id,
                 price = price,
-                quantity = qty
+                quantity = qty,
+                unit = unit
             )
 
             // Reset inputs
@@ -169,18 +190,26 @@ class ActiveShoppingViewModel(
             _enteredPrice.value = ""
             _enteredQuantity.value = "1"
             _selectedSuggestion.value = null
+            delay(150)
+            _isActionLoading.value = false
         }
     }
 
     fun removeItem(tripItemId: Long) {
         viewModelScope.launch {
+            _isActionLoading.value = true
             repository.removeTripItem(tripItemId, tripId)
+            delay(150)
+            _isActionLoading.value = false
         }
     }
 
     fun completeTrip(onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _isActionLoading.value = true
             repository.completeTrip(tripId)
+            delay(200)
+            _isActionLoading.value = false
             onSuccess()
         }
     }

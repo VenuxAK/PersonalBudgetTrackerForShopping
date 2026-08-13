@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -212,20 +214,27 @@ fun TripSetupScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Quick Preset Chips in MMK
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
+                        val presets = listOf(
                             "20000" to "20K",
                             "50000" to "50K",
                             "100000" to "100K",
                             "200000" to "200K"
-                        ).forEach { (amount, label) ->
+                        )
+                        items(presets) { (amount, label) ->
                             FilterChip(
                                 selected = budgetInput == amount,
                                 onClick = { budgetInput = amount },
-                                label = { Text("$label Ks") }
+                                label = {
+                                    Text(
+                                        text = "$label Ks",
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                         }
                     }
@@ -262,11 +271,12 @@ fun TripSetupScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Transport Mode Filter Chips
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        transportModes.forEachIndexed { index, item ->
+                        items(transportModes.indices.toList()) { index ->
+                            val item = transportModes[index]
                             val label = item.first
                             val emoji = item.second
                             val defaultFare = item.third
@@ -276,7 +286,13 @@ fun TripSetupScreen(
                                     selectedTransportMode = index
                                     transportFareInput = defaultFare
                                 },
-                                label = { Text("$emoji $label") }
+                                label = {
+                                    Text(
+                                        text = "$emoji $label",
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                         }
                     }
@@ -284,23 +300,38 @@ fun TripSetupScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Own Car / Walk Free Chip option
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = transportFareInput == "0" || transportFareInput == "0.0",
-                            onClick = { transportFareInput = "0" },
-                            label = { Text("🆓 ${strings.ownCarFreeLabel}") }
-                        )
+                        item {
+                            FilterChip(
+                                selected = transportFareInput == "0" || transportFareInput == "0.0",
+                                onClick = { transportFareInput = "0" },
+                                label = {
+                                    Text(
+                                        text = "🆓 ${strings.ownCarFreeLabel}",
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    Text(
+                        text = strings.transportFareLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                     OutlinedTextField(
                         value = transportFareInput,
                         onValueChange = { transportFareInput = it },
-                        label = { Text(strings.transportFareLabel) },
+                        placeholder = { Text("0") },
                         leadingIcon = {
                             Icon(Icons.Default.Payments, contentDescription = null)
                         },

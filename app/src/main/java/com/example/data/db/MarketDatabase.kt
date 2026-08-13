@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
         ShoppingTripEntity::class,
         TripItemEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class MarketDatabase : RoomDatabase() {
@@ -44,6 +44,7 @@ abstract class MarketDatabase : RoomDatabase() {
                     MarketDatabase::class.java,
                     "market_budget_db"
                 )
+                .fallbackToDestructiveMigration()
                 .addCallback(DatabaseCallback())
                 .build()
                 INSTANCE = instance

@@ -88,7 +88,8 @@ class MarketRepository(
         itemName: String,
         categoryId: Long,
         price: Double,
-        quantity: Double = 1.0
+        quantity: Double = 1.0,
+        unit: String = "ပိဿာ"
     ) {
         val trimmedName = itemName.trim()
         if (trimmedName.isEmpty()) return
@@ -99,7 +100,8 @@ class MarketRepository(
             val newItem = ItemEntity(
                 name = trimmedName,
                 categoryId = categoryId,
-                lastKnownPrice = price
+                lastKnownPrice = price,
+                unit = unit
             )
             itemDao.insertItem(newItem)
         } else {
@@ -112,7 +114,8 @@ class MarketRepository(
             tripId = tripId,
             itemId = itemId,
             actualPricePaid = price,
-            quantity = quantity
+            quantity = quantity,
+            unit = unit
         )
         tripItemDao.insertTripItem(tripItem)
 
@@ -136,5 +139,33 @@ class MarketRepository(
 
     suspend fun deleteTrip(tripId: Long) {
         shoppingTripDao.deleteTrip(tripId)
+    }
+
+    // --- Master Item Management ---
+    val allMasterItems: Flow<List<ItemEntity>> = itemDao.getAllItems()
+
+    suspend fun saveMasterItem(name: String, categoryId: Long, price: Double, unit: String = "ပိဿာ", existingId: Long = 0) {
+        if (existingId > 0) {
+            itemDao.updateItem(ItemEntity(id = existingId, name = name.trim(), categoryId = categoryId, lastKnownPrice = price, unit = unit))
+        } else {
+            itemDao.insertItem(ItemEntity(name = name.trim(), categoryId = categoryId, lastKnownPrice = price, unit = unit))
+        }
+    }
+
+    suspend fun deleteMasterItem(id: Long) {
+        itemDao.deleteItemById(id)
+    }
+
+    // --- Category Management ---
+    suspend fun saveCategory(name: String, iconName: String, existingId: Long = 0) {
+        if (existingId > 0) {
+            categoryDao.updateCategory(CategoryEntity(id = existingId, name = name.trim(), iconName = iconName))
+        } else {
+            categoryDao.insertCategory(CategoryEntity(name = name.trim(), iconName = iconName))
+        }
+    }
+
+    suspend fun deleteCategory(id: Long) {
+        categoryDao.deleteCategoryById(id)
     }
 }

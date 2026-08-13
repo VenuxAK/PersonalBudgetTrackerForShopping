@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.util.AppLanguage
 import com.example.util.LanguageState
+import kotlin.math.abs
 
 data class CategoryIconSpec(
     val icon: ImageVector,
@@ -20,44 +21,64 @@ data class CategoryIconSpec(
 )
 
 object CategoryIconHelper {
+    val PRESET_EMOJIS = listOf(
+        "🥦" to "Vegetables",
+        "🥬" to "Greens",
+        "🥩" to "Meat",
+        "🍗" to "Chicken",
+        "🐟" to "Fish",
+        "🦐" to "Seafood",
+        "🌶️" to "Spices",
+        "🧄" to "Garlic/Onion",
+        "🍎" to "Fruits",
+        "🍌" to "Banana",
+        "🥛" to "Dairy/Milk",
+        "🥚" to "Eggs",
+        "🍞" to "Bakery/Bread",
+        "🍚" to "Rice/Grains",
+        "🥤" to "Beverages",
+        "🍪" to "Snacks",
+        "🧼" to "Household/Soap",
+        "🚕" to "Transport",
+        "💊" to "Medicine",
+        "🌸" to "Flowers",
+        "🐶" to "Pet Supplies",
+        "🛒" to "General Market"
+    )
+
+    private val PRESET_COLORS = listOf(
+        Color(0xFF2E7D32), Color(0xFFC62828), Color(0xFF0277BD),
+        Color(0xFFEF6C00), Color(0xFF1565C0), Color(0xFF6D4C41),
+        Color(0xFF8E24AA), Color(0xFFD81B60), Color(0xFF00897B),
+        Color(0xFFF57F17), Color(0xFF43A047), Color(0xFF5E35B1)
+    )
+
     fun getSpec(iconName: String): CategoryIconSpec {
-        return when (iconName.lowercase()) {
-            "vegetables" -> CategoryIconSpec(
-                icon = Icons.Default.ShoppingBag,
-                color = Color(0xFF2E7D32),
-                emoji = "🥬"
-            )
-            "meat" -> CategoryIconSpec(
-                icon = Icons.Default.Restaurant,
-                color = Color(0xFFC62828),
-                emoji = "🥩"
-            )
-            "fish" -> CategoryIconSpec(
-                icon = Icons.Default.SetMeal,
-                color = Color(0xFF0277BD),
-                emoji = "🐟"
-            )
-            "chicken" -> CategoryIconSpec(
-                icon = Icons.Default.Egg,
-                color = Color(0xFFEF6C00),
-                emoji = "🍗"
-            )
-            "transport" -> CategoryIconSpec(
-                icon = Icons.Default.DirectionsCar,
-                color = Color(0xFF1565C0),
-                emoji = "🚕"
-            )
-            "spices" -> CategoryIconSpec(
-                icon = Icons.Default.WaterDrop,
-                color = Color(0xFF6D4C41),
-                emoji = "🌶️"
-            )
-            else -> CategoryIconSpec(
-                icon = Icons.Default.LocalGroceryStore,
-                color = Color(0xFF006A60),
-                emoji = "🛒"
-            )
+        val cleanName = iconName.trim().lowercase()
+        return when {
+            cleanName == "vegetables" -> CategoryIconSpec(Icons.Default.ShoppingBag, Color(0xFF2E7D32), "🥦")
+            cleanName == "meat" -> CategoryIconSpec(Icons.Default.Restaurant, Color(0xFFC62828), "🥩")
+            cleanName == "fish" -> CategoryIconSpec(Icons.Default.SetMeal, Color(0xFF0277BD), "🐟")
+            cleanName == "chicken" -> CategoryIconSpec(Icons.Default.Egg, Color(0xFFEF6C00), "🍗")
+            cleanName == "transport" -> CategoryIconSpec(Icons.Default.DirectionsCar, Color(0xFF1565C0), "🚕")
+            cleanName == "spices" -> CategoryIconSpec(Icons.Default.WaterDrop, Color(0xFF6D4C41), "🌶️")
+            cleanName.startsWith("emoji:") -> {
+                val emojiChar = cleanName.removePrefix("emoji:")
+                val colorIdx = abs(emojiChar.hashCode()) % PRESET_COLORS.size
+                CategoryIconSpec(Icons.Default.LocalGroceryStore, PRESET_COLORS[colorIdx], emojiChar)
+            }
+            cleanName.isNotEmpty() && isLikelyEmoji(cleanName) -> {
+                val colorIdx = abs(cleanName.hashCode()) % PRESET_COLORS.size
+                CategoryIconSpec(Icons.Default.LocalGroceryStore, PRESET_COLORS[colorIdx], cleanName)
+            }
+            else -> CategoryIconSpec(Icons.Default.LocalGroceryStore, Color(0xFF006A60), "🛒")
         }
+    }
+
+    private fun isLikelyEmoji(str: String): Boolean {
+        if (str.isEmpty()) return false
+        val codePoint = str.codePointAt(0)
+        return codePoint in 0x1F300..0x1F9FF || codePoint in 0x2600..0x27BF || codePoint in 0x1F600..0x1F64F
     }
 
     fun getDisplayName(categoryName: String, lang: AppLanguage = LanguageState.currentLanguage): String {
@@ -73,4 +94,3 @@ object CategoryIconHelper {
         }
     }
 }
-

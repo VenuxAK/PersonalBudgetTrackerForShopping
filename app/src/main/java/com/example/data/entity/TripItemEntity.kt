@@ -29,5 +29,6 @@ data class TripItemEntity(
     val itemId: Long,
     val actualPricePaid: Double,
     val quantity: Double = 1.0,
+    val unit: String = "ပိဿာ",
     val timestamp: Long = System.currentTimeMillis()
 )
