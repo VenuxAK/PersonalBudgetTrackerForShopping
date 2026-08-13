@@ -1,0 +1,6 @@
+{
+  "name": "Market Budget Tracker",
+  "description": "Real-time grocery market budget tracking app built with Room, Jetpack Compose and MVVM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

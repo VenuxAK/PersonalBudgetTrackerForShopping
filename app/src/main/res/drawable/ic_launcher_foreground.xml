@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shopping Basket Icon centered in 66dp safe area -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,36h32l4,14h-40zM34,40l-2,20c0,2.2 1.8,4 4,4h36c2.2,0 4,-1.8 4,-4l-2,-20h-40zM42,32c0,-3.3 2.7,-6 6,-6h12c3.3,0 6,2.7 6,6h-4c0,-1.1 -0.9,-2 -2,-2h-12c-1.1,0 -2,0.9 -2,2h-4zM42,68c-2.2,0 -4,1.8 -4,4s1.8,4 4,4 4,-1.8 4,-4 -1.8,-4 -4,-4zM66,68c-2.2,0 -4,1.8 -4,4s1.8,4 4,4 4,-1.8 4,-4 -1.8,-4 -4,-4z" />
+</vector>
